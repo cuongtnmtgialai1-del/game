@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Tank Battle VN – Allies Support Update</title>
+  <style>
+    :root{
+      --bg:#0e0e0f; --panel:#1f1f25; --text:#f4f4f4; --accent:#4ade80; --accent2:#60a5fa; --danger:#ef4444; --warn:#f59e0b;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0; background:linear-gradient(180deg,#0a0b10,#12131a); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial; overflow:hidden}
+    h1,h2,h3{margin:8px 0}
+    button{padding:14px 22px; margin:8px; font-size:18px; border:0; border-radius:14px; cursor:pointer; color:#101014; background:linear-gradient(90deg,var(--accent),var(--accent2)); box-shadow:0 8px 24px rgba(74,222,128,.25); transition:.2s}
+    button:hover{transform:translateY(-1px); filter:saturate(1.1)}
+    button.secondary{background:#2b2e3a; color:var(--text); box-shadow:0 8px 24px rgba(0,0,0,.3)}
+    .panel{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:radial-gradient(1200px 800px at 50% 0%,rgba(96,165,250,.12),transparent 60%), radial-gradient(1200px 800px at 50% 100%,rgba(74,222,128,.08),transparent 60%), rgba(18,19,26,.85);}
+    .stack{display:flex; flex-direction:column; align-items:center; gap:10px}
+    .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:center}
+    .note{opacity:.9; font-size:14px}
+    canvas{display:none; background:#15161e;}
+    #hud{position:absolute; left:0; right:0; top:0; padding:10px; font-weight:600; text-shadow:0 2px 8px rgba(0,0,0,.6); pointer-events:none}
+    .hud-row{display:flex; justify-content:space-between; align-items:center}
+    .bar{width:320px; height:18px; background:#2a2d3a; border-radius:10px; overflow:hidden; box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+    .bar > div{height:100%; transition:width .15s}
+    .hp1{background:linear-gradient(90deg,#34d399,#059669)}
+    .hp2{background:linear-gradient(90deg,#fb7185,#ef4444)}
+    .zone{position:absolute; top:44px; left:50%; transform:translateX(-50%); font-size:14px; opacity:.9}
+    #gameover .card{background:#1d1f2a; padding:24px; border-radius:16px; box-shadow:0 10px 40px rgba(0,0,0,.35)}
+  </style>
+</head>
+<body>
+  <div id="menu" class="panel" role="dialog" aria-modal="true">
+    <div class="stack">
+      <h1>🚩 Tank Battle VN</h1>
+      <h3>Chọn chế độ</h3>
+      <div class="row">
+        <button id="btnSingle">Single Player (vs NPC)</button>
+        <button id="btnPvP">Two Players (PvP)</button>
+        <button id="btnCoop">Two Players vs NPC (Co-op)</button>
+      </div>
+      <div class="row">
+        <button id="btnShop" class="secondary">Shop</button>
+        <button id="btnHow" class="secondary">Hướng dẫn</button>
+      </div>
+      <div class="note">WASD + F (Player 1) • Mũi tên + Space (Player 2)</div>
+    </div>
+  </div>
+
+  <div id="shop" class="panel" style="display:none">
+    <div class="stack">
+      <h2>Shop (Demo)</h2>
+      <div id="goldWrap">Vàng: <b id="gold">0</b></div>
+      <div class="row">
+        <button class="secondary" data-skin="classic">Skin Classic (Free)</button>
+        <button class="secondary" data-skin="vn">Skin VN (Free)</button>
+        <button class="secondary" data-skin="desert">Skin Sa mạc (Free)</button>
+      </div>
+      <button id="backMenuShop">⬅ Trở về</button>
+    </div>
+  </div>
+
+  <div id="howto" class="panel" style="display:none">
+    <div class="stack">
+      <h2>Hướng dẫn</h2>
+      <div style="max-width:820px; line-height:1.6; opacity:.95">
+        <p><b>Điều khiển</b><br>Player 1: W/S/A/D để di chuyển, F để bắn.<br>Player 2: Phím mũi tên để di chuyển, Space để bắn.</p>
+        <p><b>Vòng bo</b>: Mỗi 30s sẽ thu nhỏ một lần. Đứng <i>ngoài</i> vòng bo sẽ mất máu mỗi giây. Hãy di chuyển vào vùng an toàn!</p>
+        <p><b>Chế độ</b>: Single (1 vs NPC), PvP (2 người đấu nhau), Co-op (2 người cùng bắn NPC). Mỗi xe có 100 HP, đạn gây 20 sát thương.<br>
+        <b>Mới:</b> NPC giảm HP còn 60. Mỗi 10s sẽ xuất hiện 1–2 <span style="color:#fff">xe tăng trắng</span> hỗ trợ bắn NPC (chỉ trong Single/Co-op).</p>
+      </div>
+      <button id="backMenuHow">⬅ Trở về</button>
+    </div>
+  </div>
+
+  <div id="gameover" class="panel" style="display:none">
+    <div class="card stack">
+      <h2 id="result">Kết quả</h2>
+      <div>Điểm: <b id="finalScore">0</b></div>
+      <div class="row">
+        <button id="btnAgain">Chơi lại</button>
+        <button id="btnHome" class="secondary">Về menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hud" style="display:none">
+    <div class="hud-row">
+      <div>
+        <div>Player 1 (P1)</div>
+        <div class="bar"><div id="hp1" class="hp1" style="width:100%"></div></div>
+      </div>
+      <div class="zone" id="zoneInfo">Vòng bo: —</div>
+      <div style="text-align:right">
+        <div>Player 2 (P2)</div>
+        <div class="bar"><div id="hp2" class="hp2" style="width:100%"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="gameCanvas" width="1200" height="800"></canvas>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const menu = document.getElementById('menu');
+  const shop = document.getElementById('shop');
+  const how = document.getElementById('howto');
+  const over = document.getElementById('gameover');
+  const hud = document.getElementById('hud');
+  const finalScoreEl = document.getElementById('finalScore');
+  const resultEl = document.getElementById('result');
+  const hp1El = document.getElementById('hp1');
+  const hp2El = document.getElementById('hp2');
+  const zoneInfo = document.getElementById('zoneInfo');
+  const goldEl = document.getElementById('gold');
+
+  const world = { w: 3000, h: 3000 };
+  const twoPI = Math.PI * 2;
+
+  // Game state
+  let mode = 'single'; // 'single' | 'pvp' | 'coop'
+  let players = []; // [{x,y,angle,size,speed,alive,hp,skin,keys,controls,name}]
+  let bullets = []; // [{x,y,angle,speed,owner}]
+  let enemies = []; // [{x,y,angle,size,alive,shootCooldown,hp}]
+  let allies  = []; // [{x,y,angle,size,alive,shootCooldown}]  // white support tanks
+  let score = 0;
+  let keys = {};
+  let gold = parseInt(localStorage.getItem('gold')||'100');
+
+  // Background theme (procedural textures)
+  let theme = 'grass'; // 'grass' | 'desert' | 'city'
+
+  // Safe zone
+  const zone = {
+    cx: world.w/2, cy: world.h/2,
+    r: 1200, minR: 400, shrinkEveryMs: 30000, shrinkBy: 180,
+    lastShrink: 0
+  };
+  const outsideDps = 12; // HP per second outside
+
+  // Support allies (spawn timer)
+  let nextAllyAt = 0; // timestamp
+  function scheduleNextAlly(ts){
+    // spawn every 10s (user request)
+    const delay = 10000;
+    nextAllyAt = ts + delay;
+  }
+
+  // Controls mapping
+  const Controls = {
+    P1: { up:'w', down:'s', left:'a', right:'d', shoot:'f' },
+    P2: { up:'ArrowUp', down:'ArrowDown', left:'ArrowLeft', right:'ArrowRight', shoot:' ' },
+  };
+
+  // UI bindings
+  document.getElementById('btnSingle').onclick = () => start('single');
+  document.getElementById('btnPvP').onclick = () => start('pvp');
+  document.getElementById('btnCoop').onclick = () => start('coop');
+  document.getElementById('btnShop').onclick = () => showPanel(shop);
+  document.getElementById('btnHow').onclick = () => showPanel(how);
+  document.getElementById('backMenuShop').onclick = () => showPanel(menu);
+  document.getElementById('backMenuHow').onclick = () => showPanel(menu);
+  document.getElementById('btnAgain').onclick = () => start(mode);
+  document.getElementById('btnHome').onclick = () => { showPanel(menu); canvas.style.display='none'; hud.style.display='none'; };
+
+  shop.querySelectorAll('[data-skin]').forEach(btn => btn.addEventListener('click', () => {
+    const s = btn.getAttribute('data-skin');
+    localStorage.setItem('skin', s);
+    alert('Đã chọn skin: '+ s.toUpperCase());
+  }));
+
+  // Key events
+  addEventListener('keydown', e => {
+    keys[e.key] = true;
+    if(e.key === ' ') e.preventDefault();
+  });
+  addEventListener('keyup', e => { keys[e.key] = false; });
+
+  function showPanel(el){
+    [menu, shop, how, over].forEach(p=>p.style.display='none');
+    el.style.display='flex';
+  }
+
+  function randTheme(){
+    const arr = ['grass','desert','city'];
+    return arr[Math.floor(Math.random()*arr.length)];
+  }
+
+  function start(m){
+    mode = m;
+    showPanel(menu);
+    menu.style.display='none'; shop.style.display='none'; how.style.display='none'; over.style.display='none';
+    canvas.style.display='block'; hud.style.display='block';
+
+    theme = randTheme();
+
+    players = [];
+    bullets = [];
+    enemies = [];
+    allies = [];
+    score = 0;
+    keys = {};
+
+    const skin = localStorage.getItem('skin')||'classic';
+
+    // init players
+    const p1 = makePlayer(world.w/2-120, world.h/2, '#3bff7a', Controls.P1, 'P1', skin);
+    players.push(p1);
+    if(mode !== 'single'){
+      const p2 = makePlayer(world.w/2+120, world.h/2, '#ff5a74', Controls.P2, 'P2', skin);
+      players.push(p2);
+    }
+
+    // init enemies
+    if(mode !== 'pvp') spawnEnemies(6);
+
+    // safe zone reset
+    zone.cx = world.w/2; zone.cy = world.h/2;
+    zone.r = 1200; zone.lastShrink = performance.now();
+
+    // schedule allies (only single/coop)
+    const now = performance.now();
+    if(mode !== 'pvp'){ scheduleNextAlly(now); } else { nextAllyAt = Infinity; }
+
+    lastFrame = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  function makePlayer(x,y,color,controls,name,skin){
+    return {x,y,angle:0,size:40,speed:3.2,alive:true,hp:100,color,controls,name,skin,shootCd:0};
+  }
+
+  function spawnEnemies(n){
+    for(let i=0;i<n;i++){
+      enemies.push({x:Math.random()*world.w, y:Math.random()*world.h, angle:0, size:40, alive:true, shootCooldown:Math.floor(Math.random()*90), hp:60});
+    }
+  }
+
+  function spawnAlliesNearPlayers(count){
+    if(players.length===0) return;
+    for(let i=0;i<count;i++){
+      const base = players[Math.floor(Math.random()*players.length)];
+      const ang = Math.random()*Math.PI*2;
+      const dist = 120 + Math.random()*120;
+      const x = Math.max(20, Math.min(world.w-20, base.x + Math.cos(ang)*dist));
+      const y = Math.max(20, Math.min(world.h-20, base.y + Math.sin(ang)*dist));
+      allies.push({x,y,angle:0,size:40,alive:true,shootCooldown:Math.random()*40});
+    }
+  }
+
+  function shoot(from, owner){
+    bullets.push({x:from.x + Math.cos(from.angle)*28, y:from.y + Math.sin(from.angle)*28, angle:from.angle, speed:6.5, owner});
+  }
+
+  // ===== Main Loop =====
+  let lastFrame = 0;
+  function loop(ts){
+    const dt = Math.min(0.05, (ts - lastFrame)/1000);
+    lastFrame = ts;
+
+    update(dt, ts);
+    draw();
+
+    const stillPlaying = (mode==='pvp') ? players.filter(p=>p.alive).length >= 2 || enemies.length>0 : players.some(p=>p.alive);
+    if(stillPlaying){
+      requestAnimationFrame(loop);
+    } else {
+      endGame();
+    }
+  }
+
+  function update(dt, ts){
+    // zone shrink
+    if(zone.r > zone.minR && ts - zone.lastShrink >= zone.shrinkEveryMs){
+      zone.r = Math.max(zone.minR, zone.r - zone.shrinkBy);
+      zone.lastShrink = ts;
+    }
+
+    // spawn allies occasionally (single/coop only)
+    if(mode !== 'pvp' && ts >= nextAllyAt){
+      const n = Math.random() < 0.5 ? 1 : 2;
+      spawnAlliesNearPlayers(n);
+      scheduleNextAlly(ts);
+    }
+
+    // input & movement
+    for(const p of players){
+      if(!p.alive) continue;
+      const c = p.controls;
+      if(keys[c.left]) p.angle -= 2.6*dt;
+      if(keys[c.right]) p.angle += 2.6*dt;
+      const forward = keys[c.up] ? 1 : 0;
+      const backward = keys[c.down] ? -1 : 0;
+      const move = (forward + backward) * p.speed;
+      p.x += Math.cos(p.angle)*move;
+      p.y += Math.sin(p.angle)*move;
+      p.x = Math.max(20, Math.min(world.w-20, p.x));
+      p.y = Math.max(20, Math.min(world.h-20, p.y));
+
+      // shooting
+      p.shootCd -= dt;
+      if(keys[c.shoot] && p.shootCd <= 0){
+        shoot(p, p.name);
+        p.shootCd = 0.22;
+      }
+
+      // zone damage
+      const d2 = dist(p.x,p.y,zone.cx,zone.cy);
+      if(d2 > zone.r){
+        p.hp -= outsideDps * dt;
+        if(p.hp <= 0){ p.alive=false; }
+      }
+    }
+
+    // enemies AI
+    enemies.forEach(e=>{
+      if(!e.alive) return;
+      const target = players.filter(p=>p.alive).sort((a,b)=>dist(a.x,a.y,e.x,e.y)-dist(b.x,b.y,e.x,e.y))[0];
+      if(!target) return;
+      const dx = target.x - e.x, dy = target.y - e.y;
+      e.angle = Math.atan2(dy,dx);
+      e.x += Math.cos(e.angle)*2.0*dt*60*0.05;
+      e.y += Math.sin(e.angle)*2.0*dt*60*0.05;
+
+      if(e.shootCooldown<=0){
+        bullets.push({x:e.x, y:e.y, angle:e.angle, speed:4.8, owner:'enemy'});
+        e.shootCooldown = 1.4*60;
+      } else {
+        e.shootCooldown -= 60*dt;
+      }
+
+      if(dist(e.x,e.y,zone.cx,zone.cy) > zone.r){
+        e.hp -= outsideDps * dt;
+        if(e.hp<=0){ e.alive=false; score+=1; gold+=1; }
+      }
+    });
+
+    // allies AI (target nearest enemy)
+    allies.forEach(a=>{
+      if(!a.alive) return;
+      const target = enemies.filter(e=>e.alive).sort((u,v)=>dist(u.x,u.y,a.x,a.y)-dist(v.x,v.y,a.x,a.y))[0];
+      if(!target) return;
+      const dx = target.x - a.x, dy = target.y - a.y;
+      a.angle = Math.atan2(dy,dx);
+      a.x += Math.cos(a.angle)*2.0*dt*60*0.06; // a bit more active
+      a.y += Math.sin(a.angle)*2.0*dt*60*0.06;
+      if(a.shootCooldown<=0){
+        bullets.push({x:a.x, y:a.y, angle:a.angle, speed:5.6, owner:'ally'});
+        a.shootCooldown = 1.1*60;
+      } else {
+        a.shootCooldown -= 60*dt;
+      }
+    });
+
+    // bullets
+    bullets.forEach(b=>{
+      b.x += Math.cos(b.angle)*b.speed*60*dt;
+      b.y += Math.sin(b.angle)*b.speed*60*dt;
+    });
+
+    // bullet collisions
+    for(const b of bullets){
+      if(b.owner==='enemy'){
+        for(const p of players){
+          if(p.alive && dist(b.x,b.y,p.x,p.y) < p.size*0.5){ p.hp -= 20; p.alive = p.hp>0; b.hit=true; break; }
+        }
+      } else if(b.owner==='P1' || b.owner==='P2' || b.owner==='ally'){
+        if(mode==='pvp' && (b.owner==='P1' || b.owner==='P2')){
+          for(const p of players){
+            if(p.name!==b.owner && p.alive && dist(b.x,b.y,p.x,p.y) < p.size*0.5){ p.hp -= 20; p.alive = p.hp>0; b.hit=true; break; }
+          }
+        }
+        if(mode!=='pvp'){
+          for(const e of enemies){
+            if(e.alive && dist(b.x,b.y,e.x,e.y) < e.size*0.5){ e.hp -= 20; if(e.hp<=0){ e.alive=false; score+=2; gold+=1; } b.hit=true; break; }
+          }
+        }
+      }
+    }
+
+    // cleanup
+    bullets = bullets.filter(b=>!b.hit && b.x>=-50 && b.x<=world.w+50 && b.y>=-50 && b.y<=world.h+50);
+    enemies = enemies.filter(e=>e.alive);
+    allies  = allies.filter(a=>a.alive);
+
+    // respawn enemies (single/coop)
+    if(mode!=='pvp'){
+      while(enemies.length < 6){ enemies.push({x:Math.random()*world.w, y:Math.random()*world.h, angle:0, size:40, alive:true, shootCooldown:Math.random()*90, hp:60}); }
+    }
+
+    // update HUD
+    const p1 = players[0];
+    const p2 = players[1];
+    hp1El.style.width = (p1 ? Math.max(0,Math.round(p1.hp)) : 0) + '%';
+    hp2El.style.width = (p2 ? Math.max(0,Math.round(p2.hp)) : 0) + '%';
+
+    const nextShrink = Math.max(0, Math.ceil((zone.shrinkEveryMs - (performance.now()-zone.lastShrink))/1000));
+    zoneInfo.textContent = `Vòng bo: R=${Math.round(zone.r)} • Thu sau: ${nextShrink}s`;
+
+    // persist gold
+    localStorage.setItem('gold', String(gold));
+  }
+
+  function endGame(){
+    canvas.style.display='none'; hud.style.display='none';
+    over.style.display='flex';
+    finalScoreEl.textContent = score;
+    let text = 'Kết thúc!';
+    if(mode==='pvp'){
+      const alive = players.filter(p=>p.alive);
+      text = alive.length ? (alive[0].name + ' thắng!') : 'Hòa?';
+    } else if(mode==='single'){
+      text = players[0].alive ? 'Bạn sống sót!' : 'Bạn đã bị hạ!';
+    } else {
+      const both = players.every(p=>p.alive);
+      text = both ? 'Cả 2 sống sót!' : (players[0].alive? 'P1 sống sót!' : players[1]&&players[1].alive? 'P2 sống sót!' : 'Cả 2 bị hạ!');
+    }
+    resultEl.textContent = text;
+  }
+
+  function draw(){
+    // camera center
+    const alive = players.filter(p=>p.alive);
+    const cx = alive.length ? alive.reduce((s,p)=>s+p.x,0)/alive.length : (players[0]?.x||world.w/2);
+    const cy = alive.length ? alive.reduce((s,p)=>s+p.y,0)/alive.length : (players[0]?.y||world.h/2);
+    const camX = Math.max(0, Math.min(world.w - canvas.width, cx - canvas.width/2));
+    const camY = Math.max(0, Math.min(world.h - canvas.height, cy - canvas.height/2));
+
+    // background
+    drawBackground(camX, camY);
+
+    // zone circle
+    ctx.save();
+    ctx.translate(-camX, -camY);
+    ctx.beginPath();
+    ctx.arc(zone.cx, zone.cy, zone.r, 0, twoPI);
+    ctx.strokeStyle = 'rgba(96,165,250,0.9)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.restore();
+
+    // enemies
+    enemies.forEach(e=>{ drawTank(e.x-camX, e.y-camY, e.angle, 'enemy'); });
+    // allies (white)
+    allies.forEach(a=>{ drawTank(a.x-camX, a.y-camY, a.angle, 'ally'); });
+    // players
+    players.forEach(p=>{ if(p.alive) drawTank(p.x-camX, p.y-camY, p.angle, p.name==='P1'?'p1':'p2', p.skin); });
+    // bullets
+    ctx.fillStyle = '#ffe08a';
+    bullets.forEach(b=>{ ctx.beginPath(); ctx.arc(b.x - camX, b.y - camY, 4, 0, twoPI); ctx.fill(); });
+
+    // edges vignette
+    const g = ctx.createLinearGradient(0,0,0,40);
+    g.addColorStop(0,'rgba(0,0,0,.55)'); g.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=g; ctx.fillRect(0,0,canvas.width,40);
+  }
+
+  function drawBackground(camX, camY){
+    const tile = 60;
+    const startX = Math.floor(camX / tile) * tile;
+    const startY = Math.floor(camY / tile) * tile;
+    for(let y=startY; y<camY+canvas.height+tile; y+=tile){
+      for(let x=startX; x<camX+canvas.width+tile; x+=tile){
+        const vx = Math.floor(x/tile), vy = Math.floor(y/tile);
+        if(theme==='grass'){
+          ctx.fillStyle = (vx+vy)%2 ? '#193c1d' : '#174e1f';
+          ctx.fillRect(x-camX,y-camY,tile,tile);
+          ctx.fillStyle = 'rgba(34,197,94,0.15)';
+          ctx.fillRect(x-camX+8,y-camY+8,20,10);
+        } else if(theme==='desert'){
+          ctx.fillStyle = (vx+vy)%2 ? '#a98652' : '#b4915f';
+          ctx.fillRect(x-camX,y-camY,tile,tile);
+          ctx.fillStyle = 'rgba(0,0,0,0.06)';
+          for(let i=0;i<4;i++){ ctx.fillRect(x-camX+Math.random()*tile, y-camY+Math.random()*tile, 2,2);}        
+        } else {
+          ctx.fillStyle = (vx+vy)%2 ? '#31343f' : '#2b2e39';
+          ctx.fillRect(x-camX,y-camY,tile,tile);
+          ctx.fillStyle = '#1c1f2a';
+          ctx.fillRect(x-camX+tile*0.45,y-camY, tile*0.1, tile);
+          ctx.fillRect(x-camX, y-camY+tile*0.45, tile, tile*0.1);
+        }
+      }
+    }
+  }
+
+  function drawTank(x,y,angle,type,skin='classic'){
+    ctx.save();
+    ctx.translate(x,y); ctx.rotate(angle);
+
+    let body = '#4caf50';
+    if(type==='p2') body = '#ef4444';
+    if(type==='enemy') body = '#9ca3af';
+    if(type==='ally') body = '#ffffff'; // white support tank
+
+    if(skin==='vn' && type!=='enemy' && type!=='ally') body = (type==='p1')?'#d97706':'#dc2626';
+    if(skin==='desert' && type!=='enemy' && type!=='ally') body = '#c4a265';
+
+    roundRect(-22,-18,44,36,8, body);
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(0,0,8,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#0b0d12'; ctx.fillRect(8,-4,30,8);
+    ctx.restore();
+  }
+
+  function roundRect(x,y,w,h,r,color){
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);
+    ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath(); ctx.fill();
+  }
+
+  function dist(ax,ay,bx,by){ const dx=ax-bx, dy=ay-by; return Math.hypot(dx,dy); }
+
+  // init gold display
+  goldEl.textContent = gold;
+})();
+</script>
+</body>
+</html>
